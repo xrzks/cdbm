@@ -3,524 +3,220 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
+// newTestStore returns a store in a temporary directory holding a bookmark
+// for each name, all pointing at dir.
+func newTestStore(t *testing.T, dir string, names ...string) *Store {
+	t.Helper()
+	s, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
+	if err != nil {
+		t.Fatalf("NewStore() error = %v", err)
+	}
+	for _, name := range names {
+		if err := s.Add(name, dir); err != nil {
+			t.Fatalf("Add(%q) error = %v", name, err)
+		}
+	}
+	return s
+}
+
+// storeNames returns the sorted bookmark names in s.
+func storeNames(s *Store) []string {
+	var names []string
+	for _, b := range s.GetAll() {
+		names = append(names, b.Name)
+	}
+	slices.Sort(names)
+	return names
+}
+
 func TestNewStore(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
+	tests := []struct {
+		name     string
+		path     func(dir string) string
+		existing string
+		want     []string
+	}{
+		{name: "new file", path: func(d string) string { return filepath.Join(d, "store.json") }},
+		{name: "nested directories", path: func(d string) string { return filepath.Join(d, "nested", "dir", "store.json") }},
+		{name: "existing file", path: func(d string) string { return filepath.Join(d, "store.json") }, existing: `{"test":{"name":"test","directory":"/tmp"}}`, want: []string{"test"}},
 	}
-
-	if store == nil {
-		t.Fatal("NewStore() returned nil store")
-	}
-
-	if store.path != storePath {
-		t.Errorf("NewStore() path = %v, want %v", store.path, storePath)
-	}
-
-	if store.bookmarks == nil {
-		t.Error("NewStore() bookmarks map should be initialized")
-	}
-}
-
-func TestNewStoreCreatesDirectory(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "nested", "dir", "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	if store == nil {
-		t.Fatal("NewStore() returned nil store")
-	}
-
-	if _, err := os.Stat(filepath.Dir(storePath)); os.IsNotExist(err) {
-		t.Error("NewStore() should create nested directories")
-	}
-}
-
-func TestNewStoreLoadExisting(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	existingData := `{"test":{"name":"test","directory":"` + tmpDir + `"}}`
-	err := os.WriteFile(storePath, []byte(existingData), 0o600)
-	if err != nil {
-		t.Fatalf("failed to write existing data: %v", err)
-	}
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	if len(store.bookmarks) != 1 {
-		t.Errorf("NewStore() loaded %d bookmarks, want 1", len(store.bookmarks))
-	}
-
-	if _, exists := store.bookmarks["test"]; !exists {
-		t.Error("NewStore() should load existing bookmark 'test'")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := tt.path(t.TempDir())
+			if tt.existing != "" {
+				if err := os.WriteFile(path, []byte(tt.existing), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s, err := NewStore(path)
+			if err != nil {
+				t.Fatalf("NewStore() error = %v", err)
+			}
+			if s.path != path {
+				t.Errorf("path = %v, want %v", s.path, path)
+			}
+			if _, err := os.Stat(filepath.Dir(path)); err != nil {
+				t.Errorf("store directory: %v", err)
+			}
+			if got := storeNames(s); !slices.Equal(got, tt.want) {
+				t.Errorf("bookmarks = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
 func TestAdd(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
+	dir := t.TempDir()
+	tests := []struct {
+		name    string
+		add     string
+		dir     string
+		wantErr bool
+		want    []string
+	}{
+		{name: "new", add: "new", dir: dir, want: []string{"existing", "new"}},
+		{name: "duplicate", add: "existing", dir: dir, wantErr: true, want: []string{"existing"}},
+		{name: "invalid name", add: "test name", dir: dir, wantErr: true, want: []string{"existing"}},
+		{name: "missing directory", add: "new", dir: "/non/existent/path", wantErr: true, want: []string{"existing"}},
 	}
-
-	testDir := t.TempDir()
-	err = store.Add("test", testDir)
-	if err != nil {
-		t.Errorf("Add() error = %v", err)
-	}
-
-	if len(store.bookmarks) != 1 {
-		t.Errorf("Add() resulted in %d bookmarks, want 1", len(store.bookmarks))
-	}
-
-	bm, exists := store.bookmarks["test"]
-	if !exists {
-		t.Fatal("Add() should create bookmark 'test'")
-	}
-
-	if bm.Name != "test" {
-		t.Errorf("Add() bookmark name = %v, want 'test'", bm.Name)
-	}
-}
-
-func TestAddDuplicate(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	testDir := t.TempDir()
-	err = store.Add("test", testDir)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Add("test", testDir)
-	if err == nil {
-		t.Error("Add() should return error for duplicate name")
-	}
-}
-
-func TestAddInvalidName(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	testDir := t.TempDir()
-	err = store.Add("test name", testDir)
-	if err == nil {
-		t.Error("Add() should return error for invalid name")
-	}
-}
-
-func TestAddInvalidDirectory(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	err = store.Add("test", "/non/existent/path")
-	if err == nil {
-		t.Error("Add() should return error for invalid directory")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newTestStore(t, dir, "existing")
+			if err := s.Add(tt.add, tt.dir); (err != nil) != tt.wantErr {
+				t.Fatalf("Add() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got := storeNames(s); !slices.Equal(got, tt.want) {
+				t.Errorf("bookmarks = %v, want %v", got, tt.want)
+			}
+			data, err := os.ReadFile(s.path)
+			if err != nil || len(data) == 0 {
+				t.Errorf("store file not written: %q, %v", data, err)
+			}
+		})
 	}
 }
 
 func TestGetOne(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
+	dir := t.TempDir()
+	tests := []struct {
+		name    string
+		get     string
+		wantErr bool
+	}{
+		{name: "found", get: "test"},
+		{name: "not found", get: "nonexistent", wantErr: true},
+		{name: "invalid name", get: "test name", wantErr: true},
 	}
-
-	testDir := t.TempDir()
-	err = store.Add("test", testDir)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	bm, err := store.GetOne("test")
-	if err != nil {
-		t.Errorf("GetOne() error = %v", err)
-	}
-
-	if bm == nil {
-		t.Fatal("GetOne() returned nil bookmark")
-	}
-
-	if bm.Name != "test" {
-		t.Errorf("GetOne() bookmark name = %v, want 'test'", bm.Name)
-	}
-}
-
-func TestGetOneNotFound(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	_, err = store.GetOne("nonexistent")
-	if err == nil {
-		t.Error("GetOne() should return error for non-existent bookmark")
-	}
-}
-
-func TestGetOneInvalidName(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	_, err = store.GetOne("test name")
-	if err == nil {
-		t.Error("GetOne() should return error for invalid name")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bm, err := newTestStore(t, dir, "test").GetOne(tt.get)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("GetOne() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !tt.wantErr && (bm == nil || bm.Name != tt.get || bm.Directory != dir) {
+				t.Errorf("GetOne() = %+v", bm)
+			}
+		})
 	}
 }
 
 func TestGetAll(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
+	dir := t.TempDir()
+	tests := []struct {
+		name  string
+		names []string
+	}{
+		{name: "empty"},
+		{name: "sorted", names: []string{"b", "a", "c"}},
 	}
-
-	testDir1 := t.TempDir()
-	testDir2 := t.TempDir()
-
-	err = store.Add("test1", testDir1)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Add("test2", testDir2)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	bookmarks := store.GetAll()
-	if len(bookmarks) != 2 {
-		t.Errorf("GetAll() returned %d bookmarks, want 2", len(bookmarks))
-	}
-
-	for _, bm := range bookmarks {
-		if bm.Name != "test1" && bm.Name != "test2" {
-			t.Errorf("GetAll() returned unexpected bookmark: %v", bm.Name)
-		}
-	}
-}
-
-func TestGetAllEmpty(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	bookmarks := store.GetAll()
-	if len(bookmarks) != 0 {
-		t.Errorf("GetAll() returned %d bookmarks, want 0", len(bookmarks))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			for _, b := range newTestStore(t, dir, tt.names...).GetAll() {
+				got = append(got, b.Name)
+			}
+			want := slices.Sorted(slices.Values(tt.names))
+			if !slices.Equal(got, want) {
+				t.Errorf("GetAll() = %v, want %v", got, want)
+			}
+		})
 	}
 }
 
 func TestDelete(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
+	dir := t.TempDir()
+	tests := []struct {
+		name    string
+		delete  string
+		wantErr bool
+		want    []string
+	}{
+		{name: "existing", delete: "a", want: []string{"b"}},
+		{name: "not found", delete: "nonexistent", wantErr: true, want: []string{"a", "b"}},
 	}
-
-	testDir := t.TempDir()
-	err = store.Add("test", testDir)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Delete("test")
-	if err != nil {
-		t.Errorf("Delete() error = %v", err)
-	}
-
-	if _, exists := store.bookmarks["test"]; exists {
-		t.Error("Delete() should remove bookmark")
-	}
-}
-
-func TestDeleteNotFound(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	err = store.Delete("nonexistent")
-	if err == nil {
-		t.Error("Delete() should return error for non-existent bookmark")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newTestStore(t, dir, "a", "b")
+			if err := s.Delete(tt.delete); (err != nil) != tt.wantErr {
+				t.Fatalf("Delete() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got := storeNames(s); !slices.Equal(got, tt.want) {
+				t.Errorf("bookmarks = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
-func TestEditName(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
+func TestEdit(t *testing.T) {
+	oldDir, newDir := t.TempDir(), t.TempDir()
+	tests := []struct {
+		name     string
+		target   string
+		newName  string
+		newDir   string
+		wantErr  bool
+		want     []string
+		wantName string
+		wantDir  string
+	}{
+		{name: "rename", target: "test1", newName: "renamed", want: []string{"renamed", "test2"}, wantName: "renamed", wantDir: oldDir},
+		{name: "move", target: "test1", newDir: newDir, want: []string{"test1", "test2"}, wantName: "test1", wantDir: newDir},
+		{name: "rename and move", target: "test1", newName: "renamed", newDir: newDir, want: []string{"renamed", "test2"}, wantName: "renamed", wantDir: newDir},
+		{name: "duplicate name", target: "test1", newName: "test2", wantErr: true, want: []string{"test1", "test2"}},
+		{name: "not found", target: "nonexistent", newName: "x", wantErr: true, want: []string{"test1", "test2"}},
+		{name: "invalid name", target: "test1", newName: "test name", wantErr: true, want: []string{"test1", "test2"}},
+		{name: "missing directory", target: "test1", newDir: "/non/existent/path", wantErr: true, want: []string{"test1", "test2"}},
 	}
-
-	testDir := t.TempDir()
-	err = store.Add("oldname", testDir)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Edit("oldname", "newname", "")
-	if err != nil {
-		t.Errorf("Edit() error = %v", err)
-	}
-
-	if _, exists := store.bookmarks["oldname"]; exists {
-		t.Error("Edit() should remove old bookmark")
-	}
-
-	if _, exists := store.bookmarks["newname"]; !exists {
-		t.Error("Edit() should create bookmark with new name")
-	}
-}
-
-func TestEditDirectory(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	testDir := t.TempDir()
-	newDir := t.TempDir()
-
-	err = store.Add("test", testDir)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Edit("test", "", newDir)
-	if err != nil {
-		t.Errorf("Edit() error = %v", err)
-	}
-
-	bm, exists := store.bookmarks["test"]
-	if !exists {
-		t.Fatal("Edit() should keep bookmark")
-	}
-
-	if bm.Directory != newDir {
-		t.Errorf("Edit() directory = %v, want %v", bm.Directory, newDir)
-	}
-}
-
-func TestEditBoth(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	testDir := t.TempDir()
-	newDir := t.TempDir()
-
-	err = store.Add("oldname", testDir)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Edit("oldname", "newname", newDir)
-	if err != nil {
-		t.Errorf("Edit() error = %v", err)
-	}
-
-	if _, exists := store.bookmarks["oldname"]; exists {
-		t.Error("Edit() should remove old bookmark")
-	}
-
-	bm, exists := store.bookmarks["newname"]
-	if !exists {
-		t.Fatal("Edit() should create bookmark with new name")
-	}
-
-	if bm.Directory != newDir {
-		t.Errorf("Edit() directory = %v, want %v", bm.Directory, newDir)
-	}
-}
-
-func TestEditDuplicateName(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	testDir1 := t.TempDir()
-	testDir2 := t.TempDir()
-
-	err = store.Add("test1", testDir1)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Add("test2", testDir2)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Edit("test1", "test2", "")
-	if err == nil {
-		t.Error("Edit() should return error for duplicate name")
-	}
-}
-
-func TestEditNotFound(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	err = store.Edit("nonexistent", "newname", "")
-	if err == nil {
-		t.Error("Edit() should return error for non-existent bookmark")
-	}
-}
-
-func TestEditInvalidName(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	testDir := t.TempDir()
-	err = store.Add("test", testDir)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Edit("test", "test name", "")
-	if err == nil {
-		t.Error("Edit() should return error for invalid new name")
-	}
-}
-
-func TestEditInvalidDirectory(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	testDir := t.TempDir()
-	err = store.Add("test", testDir)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	err = store.Edit("test", "", "/non/existent/path")
-	if err == nil {
-		t.Error("Edit() should return error for invalid new directory")
-	}
-}
-
-func TestWriteFile(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store, err := NewStore(storePath)
-	if err != nil {
-		t.Fatalf("NewStore() error = %v", err)
-	}
-
-	testDir := t.TempDir()
-	err = store.Add("test", testDir)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	data, err := os.ReadFile(storePath)
-	if err != nil {
-		t.Fatalf("failed to read store file: %v", err)
-	}
-
-	if len(data) == 0 {
-		t.Error("writeFile() should write data to file")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newTestStore(t, oldDir, "test1", "test2")
+			if err := s.Edit(tt.target, tt.newName, tt.newDir); (err != nil) != tt.wantErr {
+				t.Fatalf("Edit() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got := storeNames(s); !slices.Equal(got, tt.want) {
+				t.Errorf("bookmarks = %v, want %v", got, tt.want)
+			}
+			if tt.wantErr {
+				return
+			}
+			if bm := s.bookmarks[tt.wantName]; bm == nil || bm.Directory != tt.wantDir {
+				t.Errorf("bookmark %q = %+v, want directory %q", tt.wantName, bm, tt.wantDir)
+			}
+		})
 	}
 }
 
 func TestLoadFileNotExist(t *testing.T) {
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	store := &Store{
-		path:      storePath,
-		bookmarks: make(map[string]*Bookmark),
-	}
-
-	data, err := store.loadFile()
+	s := &Store{path: filepath.Join(t.TempDir(), "store.json"), bookmarks: make(map[string]*Bookmark)}
+	data, err := s.loadFile()
 	if err != nil {
-		t.Errorf("loadFile() error = %v", err)
+		t.Fatalf("loadFile() error = %v", err)
 	}
-
 	if string(data) != "{}" {
-		t.Errorf("loadFile() returned %v, want {}", string(data))
+		t.Errorf("loadFile() returned %q, want {}", data)
 	}
 }

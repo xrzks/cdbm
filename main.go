@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime/debug"
+	"syscall"
 
 	"github.com/xrzks/cdbm/internal/cli"
 	"github.com/xrzks/cdbm/internal/config"
@@ -15,13 +17,22 @@ import (
 var version string
 
 func main() {
-	if err := run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	err := run(ctx)
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		// Interrupted: the user already knows, so exit quietly with 128+SIGINT.
+		os.Exit(130)
+	default:
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(ctx context.Context) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("failed to load configuration: %w", err)
@@ -30,7 +41,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("failed to open bookmark store: %w", err)
 	}
-	return cli.New(buildVersion(), s).Run(context.Background(), os.Args)
+	return cli.New(buildVersion(), s).Run(ctx, os.Args)
 }
 
 // buildVersion prefers the version stamped by -ldflags, then the module or VCS

@@ -10,15 +10,14 @@ import (
 	"github.com/xrzks/cdbm/internal/store"
 )
 
-func (c *CLI) NewAddCommand() *cli.Command {
+func (c *CLI) newAddCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "add",
 		Usage: "bookmark a directory",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
-				Name:    "name",
-				Aliases: []string{"n"},
-				Usage:   "bookmark name (default: sanitized directory basename)",
+				Name:  "name",
+				Usage: "bookmark name (default: sanitized directory basename)",
 			},
 			&cli.StringFlag{
 				Name:    "directory",
@@ -26,6 +25,7 @@ func (c *CLI) NewAddCommand() *cli.Command {
 				Usage:   "directory to bookmark (default: current directory)",
 			},
 		},
+		Before: noArgs,
 		Action: c.RunAddCommand,
 	}
 }
@@ -49,7 +49,7 @@ func (c *CLI) RunAddCommand(ctx context.Context, cmd *cli.Command) error {
 	if cmd.IsSet("name") {
 		name = nameFlag
 		if err := c.store.ValidateBookmarkName(name); err != nil {
-			return fmt.Errorf("invalid bookmark name: %w", err)
+			return err
 		}
 	} else {
 		name = filepath.Base(directory)
@@ -65,6 +65,6 @@ func (c *CLI) RunAddCommand(ctx context.Context, cmd *cli.Command) error {
 		"name":      name,
 		"directory": directory,
 	})
-	fmt.Printf("Added bookmark '%s' -> %s\n", name, directory)
-	return nil
+	_, err = fmt.Fprintf(cmd.Root().Writer, "Added bookmark '%s' -> %s\n", name, directory)
+	return err
 }

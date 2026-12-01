@@ -2,7 +2,9 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -10,7 +12,7 @@ import (
 func (s *Store) loadFile() ([]byte, error) {
 	data, err := os.ReadFile(s.path)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return []byte("{}"), nil
 		}
 		return nil, fmt.Errorf("failed to read bookmarks store file: %w", err)

@@ -1,216 +1,75 @@
 package cli
 
 import (
-	"os"
 	"path/filepath"
+	"strings"
 	"testing"
-
-	"github.com/xrzks/cdbm/internal/store"
 )
 
-func TestCLI_RunEditCommand(t *testing.T) {
-	// Create a temporary directory for testing
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	// Create a new store
-	s, err := store.NewStore(storePath)
-	if err != nil {
-		t.Fatalf("Failed to create store: %v", err)
+func TestEdit(t *testing.T) {
+	tests := []struct {
+		name     string
+		args     []string
+		newDir   bool
+		wantName string
+		wantDir  string // "old" or "new"
+		wantOut  []string
+		wantErr  string
+	}{
+		{name: "rename", args: []string{"--name", "renamed"}, wantName: "renamed", wantDir: "old", wantOut: []string{"name changed to 'renamed'"}},
+		{name: "same name", args: []string{"--name", "orig"}, wantName: "orig", wantDir: "old"},
+		{name: "move", newDir: true, wantName: "orig", wantDir: "new", wantOut: []string{"'orig' -> directory changed"}},
+		{name: "rename and move", args: []string{"--name", "renamed"}, newDir: true, wantName: "renamed", wantDir: "new", wantOut: []string{"name changed to 'renamed'", "'renamed' -> directory changed"}},
+		{name: "invalid new name", args: []string{"--name", "bad name"}, wantErr: "invalid characters"},
+		{name: "duplicate name", args: []string{"--name", "other"}, wantErr: "already exists"},
+		{name: "unknown bookmark", args: []string{"--name", "x"}, wantErr: "does not exist"},
 	}
-
-	// Create CLI
-	c := &CLI{store: s}
-
-	// Add a test bookmark
-	testDir1 := filepath.Join(tmpDir, "original")
-	testDir2 := filepath.Join(tmpDir, "updated")
-
-	err = os.MkdirAll(testDir1, 0755)
-	if err != nil {
-		t.Fatalf("Failed to create test directory 1: %v", err)
-	}
-
-	err = os.MkdirAll(testDir2, 0755)
-	if err != nil {
-		t.Fatalf("Failed to create test directory 2: %v", err)
-	}
-
-	err = c.store.Add("original-name", testDir1)
-	if err != nil {
-		t.Errorf("Failed to add bookmark: %v", err)
-	}
-
-	// Test: Edit name only
-	err = c.store.Edit("original-name", "edited-name", "")
-	if err != nil {
-		t.Errorf("Failed to edit bookmark name: %v", err)
-	}
-
-	// Verify name was updated
-	bookmark, err := c.store.GetOne("edited-name")
-	if err != nil {
-		t.Errorf("Failed to get edited bookmark: %v", err)
-	}
-
-	if bookmark.Name != "edited-name" {
-		t.Errorf("Expected bookmark name 'edited-name', got '%s'", bookmark.Name)
-	}
-
-	// Verify directory is unchanged
-	if bookmark.Directory != testDir1 {
-		t.Errorf("Expected bookmark directory '%s', got '%s'", testDir1, bookmark.Directory)
-	}
-
-	// Verify old name is gone
-	_, err = c.store.GetOne("original-name")
-	if err == nil {
-		t.Error("Original bookmark name still exists after editing")
-	}
-
-	// Test: Edit directory only
-	err = c.store.Edit("edited-name", "", testDir2)
-	if err != nil {
-		t.Errorf("Failed to edit bookmark directory: %v", err)
-	}
-
-	// Verify directory was updated
-	bookmark, err = c.store.GetOne("edited-name")
-	if err != nil {
-		t.Errorf("Failed to get edited bookmark: %v", err)
-	}
-
-	if bookmark.Directory != testDir2 {
-		t.Errorf("Expected bookmark directory '%s', got '%s'", testDir2, bookmark.Directory)
-	}
-
-	// Test: Edit both name and directory
-	err = c.store.Edit("edited-name", "final-name", testDir1)
-	if err != nil {
-		t.Errorf("Failed to edit bookmark both name and directory: %v", err)
-	}
-
-	// Verify both were updated
-	bookmark, err = c.store.GetOne("final-name")
-	if err != nil {
-		t.Errorf("Failed to get final bookmark: %v", err)
-	}
-
-	if bookmark.Name != "final-name" {
-		t.Errorf("Expected bookmark name 'final-name', got '%s'", bookmark.Name)
-	}
-
-	if bookmark.Directory != testDir1 {
-		t.Errorf("Expected bookmark directory '%s', got '%s'", testDir1, bookmark.Directory)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			base := t.TempDir()
+			oldDir := mkdir(t, filepath.Join(base, "old"))
+			newDir := mkdir(t, filepath.Join(base, "new"))
+			s := seedStore(t, map[string]string{"orig": oldDir, "other": oldDir})
+			target := "orig"
+			if tt.name == "unknown bookmark" {
+				target = "nosuch"
+			}
+			args := append([]string{"edit", target}, tt.args...)
+			if tt.newDir {
+				args = append(args, "--directory", newDir)
+			}
+			out, _, err := run(t, s, args...)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want one containing %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range tt.wantOut {
+				if !strings.Contains(out, want) {
+					t.Errorf("output %q does not contain %q", out, want)
+				}
+			}
+			b, err := s.GetOne(tt.wantName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]string{"old": oldDir, "new": newDir}[tt.wantDir]
+			if got, _ := filepath.EvalSymlinks(b.Directory); got != mustEval(t, want) {
+				t.Errorf("directory = %q, want %q", b.Directory, want)
+			}
+		})
 	}
 }
 
-func TestCLI_RunEditCommand_ErrorCases(t *testing.T) {
-	// Create a temporary directory for testing
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	// Create a new store
-	s, err := store.NewStore(storePath)
+func mustEval(t *testing.T, path string) string {
+	t.Helper()
+	p, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		t.Fatalf("Failed to create store: %v", err)
+		t.Fatal(err)
 	}
-
-	// Create CLI
-	c := &CLI{store: s}
-
-	// Test: Edit nonexistent bookmark
-	err = c.store.Edit("nonexistent", "new-name", "/tmp")
-	if err == nil {
-		t.Error("Expected error editing nonexistent bookmark, but got none")
-	}
-
-	// Add a test bookmark
-	testDir := filepath.Join(tmpDir, "test")
-	err = os.MkdirAll(testDir, 0755)
-	if err != nil {
-		t.Fatalf("Failed to create test directory: %v", err)
-	}
-
-	err = c.store.Add("test-edit", testDir)
-	if err != nil {
-		t.Errorf("Failed to add bookmark: %v", err)
-	}
-
-	// Test: Edit with invalid new name
-	err = c.store.Edit("test-edit", "invalid name", testDir)
-	if err == nil {
-		t.Error("Expected error editing with invalid name, but got none")
-	}
-
-	// Test: Edit with invalid directory
-	err = c.store.Edit("test-edit", "test-edit", "/nonexistent")
-	if err == nil {
-		t.Error("Expected error editing with invalid directory, but got none")
-	}
-
-	// Test: Edit with duplicate name (add another bookmark first)
-	testDir2 := filepath.Join(tmpDir, "test2")
-	err = os.MkdirAll(testDir2, 0755)
-	if err != nil {
-		t.Fatalf("Failed to create test directory 2: %v", err)
-	}
-
-	err = c.store.Add("duplicate", testDir2)
-	if err != nil {
-		t.Errorf("Failed to add duplicate bookmark: %v", err)
-	}
-
-	// Now try to edit to the duplicate name
-	err = c.store.Edit("test-edit", "duplicate", testDir)
-	if err == nil {
-		t.Error("Expected error editing to duplicate name, but got none")
-	}
-}
-
-func TestCLI_RunEditCommand_SameName(t *testing.T) {
-	// Create a temporary directory for testing
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	// Create a new store
-	s, err := store.NewStore(storePath)
-	if err != nil {
-		t.Fatalf("Failed to create store: %v", err)
-	}
-
-	// Create CLI
-	c := &CLI{store: s}
-
-	// Add a test bookmark
-	testDir := filepath.Join(tmpDir, "test")
-	err = os.MkdirAll(testDir, 0755)
-	if err != nil {
-		t.Fatalf("Failed to create test directory: %v", err)
-	}
-
-	err = c.store.Add("same-name", testDir)
-	if err != nil {
-		t.Errorf("Failed to add bookmark: %v", err)
-	}
-
-	// Test: Edit with same name (should work and not fail)
-	err = c.store.Edit("same-name", "same-name", testDir)
-	if err != nil {
-		t.Errorf("Unexpected error editing with same name: %v", err)
-	}
-
-	// Verify bookmark still exists
-	bookmark, err := c.store.GetOne("same-name")
-	if err != nil {
-		t.Errorf("Failed to get bookmark after edit with same name: %v", err)
-	}
-
-	if bookmark.Name != "same-name" {
-		t.Errorf("Expected bookmark name 'same-name', got '%s'", bookmark.Name)
-	}
-
-	if bookmark.Directory != testDir {
-		t.Errorf("Expected bookmark directory '%s', got '%s'", testDir, bookmark.Directory)
-	}
+	return p
 }

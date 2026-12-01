@@ -1,23 +1,31 @@
+// Package config loads cdbm's configuration and resolves its XDG configuration
+// and state directories.
 package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
+	appName           = "cdbm"
 	defaultConfigFile = "config.json"
 	defaultStoreFile  = "store.json"
 )
 
+// Config is cdbm's configuration, read from config.json in Dir.
 type Config struct {
 	StorePath string `json:"store_path"`
 }
 
+// Load reads config.json from Dir, defaulting the store to store.json beside it.
 func Load() (*Config, error) {
-	configPath, err := getConfigPath()
+	configPath, err := Dir()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get configuration directory path: %w", err)
 	}
@@ -28,7 +36,7 @@ func Load() (*Config, error) {
 
 	data, err := os.ReadFile(filepath.Join(configPath, defaultConfigFile))
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return cfg, nil
 		}
 		return nil, fmt.Errorf("failed to read configuration file: %w", err)
@@ -38,48 +46,50 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("failed to parse configuration JSON: %w", err)
 	}
 
-	cfg.StorePath = filepath.Clean(expandPath(cfg.StorePath))
-
-	if cfg.StorePath == "" {
-		return nil, fmt.Errorf("config field 'store_path' is empty or missing. Please set a valid store path in %s", filepath.Join(configPath, defaultConfigFile))
+	// Clean turns an empty path into ".", so check before cleaning.
+	expanded := ExpandPath(cfg.StorePath)
+	if expanded == "" {
+		return nil, fmt.Errorf("config field 'store_path' is empty: set a store path in %s", filepath.Join(configPath, defaultConfigFile))
 	}
+	cfg.StorePath = filepath.Clean(expanded)
 
 	return cfg, nil
 }
 
-func getConfigPath() (string, error) {
-	if configDir := os.Getenv("XDG_CONFIG_HOME"); configDir != "" {
-		return filepath.Join(configDir, "cdbm"), nil
-	}
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(homeDir, ".config", "cdbm"), nil
+// Dir returns $XDG_CONFIG_HOME/cdbm, or ~/.config/cdbm when
+// XDG_CONFIG_HOME is unset or not absolute.
+func Dir() (string, error) {
+	return xdgDir("XDG_CONFIG_HOME", ".config")
 }
 
-func expandPath(path string) string {
-	expanded := os.ExpandEnv(path)
-
-	if len(expanded) > 0 && expanded[0] == '~' {
-		homeDir, err := os.UserHomeDir()
-		if err == nil {
-			if len(expanded) == 1 || expanded[1] == '/' {
-				expanded = filepath.Join(homeDir, expanded[1:])
-			}
-		}
-	}
-
-	return expanded
+// StateDir returns $XDG_STATE_HOME/cdbm, or ~/.local/state/cdbm when
+// XDG_STATE_HOME is unset or not absolute.
+func StateDir() (string, error) {
+	return xdgDir("XDG_STATE_HOME", filepath.Join(".local", "state"))
 }
 
-func GetStatePath() (string, error) {
-	if stateDir := os.Getenv("XDG_STATE_HOME"); stateDir != "" {
-		return filepath.Join(stateDir, "cdbm"), nil
+// xdgDir follows the XDG base directory spec, which says relative values must
+// be ignored.
+func xdgDir(env, fallback string) (string, error) {
+	if dir := os.Getenv(env); filepath.IsAbs(dir) {
+		return filepath.Join(dir, appName), nil
 	}
-	homeDir, err := os.UserHomeDir()
+	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to find home directory: %w", err)
 	}
-	return filepath.Join(homeDir, ".local", "state", "cdbm"), nil
+	return filepath.Join(home, fallback, appName), nil
+}
+
+// ExpandPath expands $VAR references and a leading ~ in a user-supplied path.
+func ExpandPath(path string) string {
+	path = os.ExpandEnv(path)
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	return filepath.Join(home, path[1:])
 }

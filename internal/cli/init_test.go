@@ -1,8 +1,7 @@
 package cli
 
 import (
-	"io"
-	"os"
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -21,18 +20,9 @@ func TestInstallShellIntegration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.shell, func(t *testing.T) {
-			oldStdout := stdout
-			r, w, _ := os.Pipe()
-			os.Stdout = w
-
-			err := installShellIntegration(tt.shell)
-
-			w.Close()
-			os.Stdout = oldStdout
-
-			output := make([]byte, 1024)
-			n, _ := r.Read(output)
-			strOutput := string(output[:n])
+			var out bytes.Buffer
+			err := installShellIntegration(&out, tt.shell)
+			strOutput := out.String()
 
 			if (err != nil) != tt.expectErr {
 				t.Errorf("Expected error: %v, got error: %v", tt.expectErr, err)
@@ -53,26 +43,6 @@ func TestInstallShellIntegration(t *testing.T) {
 					}
 				}
 			}
-
-			_ = strOutput
-			_ = io.EOF
 		})
 	}
-}
-
-var stdout = os.Stdout
-
-type mockCommand struct {
-	args []string
-}
-
-func (m *mockCommand) GetArg(index int) string {
-	if index < len(m.args) {
-		return m.args[index]
-	}
-	return ""
-}
-
-func (m *mockCommand) Args() []string {
-	return m.args
 }

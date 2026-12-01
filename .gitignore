@@ -1,4 +1,5 @@
 /cdbm
+/bin/
 *.test
 *.out
 go.work

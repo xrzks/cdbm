@@ -1,203 +1,250 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/urfave/cli/v3"
+
 	"github.com/xrzks/cdbm/internal/logger"
 	"github.com/xrzks/cdbm/internal/store"
 )
 
-func TestCLI_New(t *testing.T) {
-	// Create a temporary store path
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	// Create a new store
-	s, err := store.NewStore(storePath)
+// newTestStore returns an empty store in a temporary directory.
+func newTestStore(t *testing.T) *store.Store {
+	t.Helper()
+	s, err := store.NewStore(filepath.Join(t.TempDir(), "store.json"))
 	if err != nil {
-		t.Fatalf("Failed to create store: %v", err)
+		t.Fatalf("failed to create store: %v", err)
 	}
+	return s
+}
 
-	// Create CLI
+// seedStore returns a store holding bookmarks (name → directory) as written,
+// without the validation Add applies, so tests can seed invalid entries.
+func seedStore(t *testing.T, bookmarks map[string]string) *store.Store {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "store.json")
+	entries := make(map[string]*store.Bookmark, len(bookmarks))
+	for name, dir := range bookmarks {
+		entries[name] = &store.Bookmark{Name: name, Directory: dir}
+	}
+	data, err := json.Marshal(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.NewStore(path)
+	if err != nil {
+		t.Fatalf("failed to load store: %v", err)
+	}
+	return s
+}
+
+// names returns the sorted names of the bookmarks in s.
+func names(s *store.Store) []string {
+	var out []string
+	for _, b := range s.GetAll() {
+		out = append(out, b.Name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// mkdir creates dir and its parents and returns it.
+func mkdir(t *testing.T, dir string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// run executes the command against s with captured output, as main would.
+func run(t *testing.T, s *store.Store, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	var out, diagnostics bytes.Buffer
 	cmd := New("test", s)
+	cmd.Writer, cmd.ErrWriter = &out, &diagnostics
+	err = cmd.Run(context.Background(), append([]string{"cdbm"}, args...))
+	return out.String(), diagnostics.String(), err
+}
 
-	// Verify command structure
-	if cmd == nil {
-		t.Fatal("Expected command, got nil")
+func TestHelp(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"help"}, {}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			out, diagnostics, err := run(t, newTestStore(t), args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"cdbm", "manage directory bookmarks", "add", "clean", "--help", "--version"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("help missing %q: %s", want, out)
+				}
+			}
+			if diagnostics != "" {
+				t.Fatalf("unexpected diagnostics: %s", diagnostics)
+			}
+		})
 	}
+}
 
-	if cmd.Name != "cdbm" {
-		t.Errorf("Expected command name 'cdbm', got '%s'", cmd.Name)
+func TestHelpForCommand(t *testing.T) {
+	out, _, err := run(t, newTestStore(t), "help", "add")
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	if cmd.Usage != "manage directory bookmarks" {
-		t.Errorf("Expected usage 'manage directory bookmarks', got '%s'", cmd.Usage)
+	if !strings.Contains(out, "bookmark a directory") {
+		t.Fatalf("help for add missing its usage: %s", out)
 	}
+}
 
-	// Check that commands are registered
-	expectedCommands := []string{"add", "list", "init", "edit", "remove"}
-	cmdMap := make(map[string]bool)
-	for _, subCmd := range cmd.Commands {
-		cmdMap[subCmd.Name] = true
+func TestVersion(t *testing.T) {
+	out, diagnostics, err := run(t, newTestStore(t), "--version")
+	if err != nil {
+		t.Fatal(err)
 	}
+	if !strings.Contains(out, "test") {
+		t.Fatalf("version output %q does not contain the version", out)
+	}
+	if diagnostics != "" {
+		t.Fatalf("unexpected diagnostics: %s", diagnostics)
+	}
+}
 
-	for _, expectedCmd := range expectedCommands {
-		if !cmdMap[expectedCmd] {
-			t.Errorf("Expected command '%s' not found", expectedCmd)
+// Every subcommand must report usage errors on one line through main rather
+// than printing help.
+func TestUsageErrorsAreReturned(t *testing.T) {
+	for _, args := range [][]string{
+		{"--unknown"},
+		{"a", "b"},
+		{"help", "nosuch"},
+		{"add", "--unknown"},
+		{"add", "stray"},
+		{"list", "stray"},
+		{"edit"},
+		{"edit", "a"},
+		{"edit", "a", "b", "--name", "c"},
+		{"remove"},
+		{"remove", "a", "b"},
+		{"clean", "stray"},
+		{"clean", "--unknown"},
+		{"init"},
+		{"init", "tcsh"},
+		{"init", "bash", "stray"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			out, diagnostics, err := run(t, newTestStore(t), args...)
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if !strings.Contains(err.Error(), "--help)") {
+				t.Fatalf("error does not point at --help: %v", err)
+			}
+			if out != "" || diagnostics != "" {
+				t.Fatalf("returned error should be reported only by main: stdout=%q stderr=%q", out, diagnostics)
+			}
+		})
+	}
+}
+
+func TestSetupLogger(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		wantLog bool
+	}{
+		{name: "without debug", args: []string{"cdbm", "list"}},
+		{name: "with debug", args: []string{"cdbm", "--debug", "list"}, wantLog: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stateDir := t.TempDir()
+			t.Setenv("XDG_STATE_HOME", stateDir)
+			cmd := New("test", newTestStore(t))
+			cmd.Writer, cmd.ErrWriter = io.Discard, io.Discard
+			if err := cmd.Run(context.Background(), tt.args); err != nil {
+				t.Fatal(err)
+			}
+			_, err := os.Stat(filepath.Join(stateDir, "cdbm", "logs.jsonl"))
+			if gotLog := err == nil; gotLog != tt.wantLog {
+				t.Fatalf("log file exists = %v, want %v (stat: %v)", gotLog, tt.wantLog, err)
+			}
+		})
+	}
+}
+
+func TestCloseLogger(t *testing.T) {
+	fileLogger, err := logger.NewFileLogger(filepath.Join(t.TempDir(), "test.log"))
+	if err != nil {
+		t.Fatalf("failed to create file logger: %v", err)
+	}
+	tests := []struct {
+		name   string
+		logger logger.Logger
+	}{
+		{name: "no logger"},
+		{name: "file logger", logger: fileLogger},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &CLI{store: newTestStore(t), logger: tt.logger}
+			if err := c.closeLogger(context.Background(), testCommand()); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestLogDebug(t *testing.T) {
+	fileLogger, err := logger.NewFileLogger(filepath.Join(t.TempDir(), "test.log"))
+	if err != nil {
+		t.Fatalf("failed to create file logger: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := fileLogger.Close(); err != nil {
+			t.Error(err)
 		}
+	})
+	tests := []struct {
+		name        string
+		logger      logger.Logger
+		wantWarning bool
+	}{
+		{name: "no logger"},
+		{name: "file logger", logger: fileLogger},
+		{name: "failing logger", logger: &mockErrorLogger{}, wantWarning: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			c := &CLI{store: newTestStore(t), logger: tt.logger, errOut: &stderr}
+			c.logDebug("test", map[string]any{"key": "value"})
+			gotWarning := strings.Contains(stderr.String(), "warning: failed to write debug log entry")
+			if gotWarning != tt.wantWarning {
+				t.Fatalf("warning = %v, want %v: %q", gotWarning, tt.wantWarning, stderr.String())
+			}
+		})
 	}
 }
 
-func TestCLI_setupLogger(t *testing.T) {
-	// Create a temporary store path
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	// Create a new store
-	s, err := store.NewStore(storePath)
-	if err != nil {
-		t.Fatalf("Failed to create store: %v", err)
-	}
-
-	// Create CLI
-	c := &CLI{store: s}
-
-	// Test without debug flag
-	ctx := context.Background()
-	cmd := &cli.Command{}
-	// Use reflection or direct function call to check flags in setupLogger
-
-	newCtx, err := c.setupLogger(ctx, cmd)
-	if err != nil {
-		t.Errorf("Unexpected error in setupLogger without debug: %v", err)
-	}
-
-	if newCtx != ctx {
-		t.Error("Expected same context returned when debug is false")
-	}
-
-	// Test with debug flag - skip this test as it requires mocking config.GetStatePath
-	t.Skip("Skipping debug flag test as it requires mocking config.GetStatePath")
+// testCommand returns a command whose output is discarded, for calling the Run
+// functions directly.
+func testCommand() *cli.Command {
+	return &cli.Command{Writer: io.Discard, ErrWriter: io.Discard}
 }
 
-func TestCLI_closeLogger(t *testing.T) {
-	// Create a temporary store path
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	// Create a new store
-	s, err := store.NewStore(storePath)
-	if err != nil {
-		t.Fatalf("Failed to create store: %v", err)
-	}
-
-	// Create CLI
-	c := &CLI{store: s}
-
-	// Test closing nil logger
-	err = c.closeLogger(context.Background(), &cli.Command{})
-	if err != nil {
-		t.Errorf("Unexpected error closing nil logger: %v", err)
-	}
-
-	// Test with a real logger
-	logPath := filepath.Join(tmpDir, "test.log")
-	fileLogger, err := logger.NewFileLogger(logPath)
-	if err != nil {
-		t.Fatalf("Failed to create file logger: %v", err)
-	}
-
-	c.logger = fileLogger
-	err = c.closeLogger(context.Background(), &cli.Command{})
-	if err != nil {
-		t.Errorf("Unexpected error closing real logger: %v", err)
-	}
-}
-
-func TestCLI_logDebug(t *testing.T) {
-	// Create a temporary store path
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	// Create a new store
-	s, err := store.NewStore(storePath)
-	if err != nil {
-		t.Fatalf("Failed to create store: %v", err)
-	}
-
-	// Test logging without logger (should not crash)
-	c := &CLI{store: s}
-	c.logDebug("test", map[string]any{"key": "value"})
-
-	// Test with logger
-	logPath := filepath.Join(tmpDir, "test.log")
-	fileLogger, err := logger.NewFileLogger(logPath)
-	if err != nil {
-		t.Fatalf("Failed to create file logger: %v", err)
-	}
-
-	c.logger = fileLogger
-
-	// This should not crash
-	c.logDebug("test", map[string]any{"key": "value"})
-
-	// Close logger
-	fileLogger.Close()
-}
-
-func TestCLI_logDebugWithError(t *testing.T) {
-	// Create a temporary store path
-	tmpDir := t.TempDir()
-	storePath := filepath.Join(tmpDir, "store.json")
-
-	// Create a new store
-	s, err := store.NewStore(storePath)
-	if err != nil {
-		t.Fatalf("Failed to create store: %v", err)
-	}
-
-	// Create a mock logger that always returns an error
-	mockLogger := &mockErrorLogger{}
-	c := &CLI{store: s, logger: mockLogger}
-
-	// Capture stderr
-	oldStderr := os.Stderr
-	r, w, _ := os.Pipe()
-	os.Stderr = w
-
-	defer func() {
-		w.Close()
-		os.Stderr = oldStderr
-	}()
-
-	// This should not crash even though the logger returns an error
-	c.logDebug("test", map[string]any{"key": "value"})
-
-	// Restore stderr
-	w.Close()
-
-	// Read captured stderr
-	output := make([]byte, 1024)
-	n, err := r.Read(output)
-	if err != nil && err != io.EOF {
-		t.Errorf("Error reading from pipe: %v", err)
-	}
-	strOutput := string(output[:n])
-
-	// Verify that the warning message was written to stderr
-	if !strings.Contains(strOutput, "warning: failed to write debug log entry") {
-		t.Errorf("Expected warning message in stderr, got: %s", strOutput)
-	}
-}
-
-// Mock logger that always returns an error
+// mockErrorLogger is a logger that always fails.
 type mockErrorLogger struct{}
 
 func (m *mockErrorLogger) Log(action string, details map[string]any) error {

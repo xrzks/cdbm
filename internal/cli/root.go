@@ -4,7 +4,7 @@ package cli
 import (
 	"context"
 	"fmt"
-	"os"
+	"io"
 	"path/filepath"
 
 	"github.com/urfave/cli/v3"
@@ -17,6 +17,7 @@ import (
 type CLI struct {
 	store  *store.Store
 	logger logger.Logger
+	errOut io.Writer // the root command's ErrWriter, for warnings
 }
 
 // New builds the cdbm command backed by s. version is reported by --version.
@@ -28,6 +29,9 @@ func New(version string, s *store.Store) *cli.Command {
 		Version:               version,
 		UsageText:             "cdbm [global options] <name>\ncdbm [global options] <command> [command options]",
 		EnableShellCompletion: true,
+		// urfave's own help command exits the process (status 3) for an unknown
+		// topic, so rootAction handles `help` instead.
+		HideHelpCommand: true,
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
 				Name:    "debug",
@@ -38,20 +42,25 @@ func New(version string, s *store.Store) *cli.Command {
 		Before: c.setupLogger,
 		After:  c.closeLogger,
 		Commands: []*cli.Command{
-			c.NewAddCommand(),
-			c.NewListCommand(),
-			c.NewEditCommand(),
-			c.NewRemoveCommand(),
-			c.NewCleanCommand(),
-			c.NewInitCommand(),
+			c.newAddCommand(),
+			c.newListCommand(),
+			c.newEditCommand(),
+			c.newRemoveCommand(),
+			c.newCleanCommand(),
+			c.newInitCommand(),
 		},
-		Action: c.RunCdCommand,
+		Action: c.rootAction,
 	}
+	setUsageErrors(cmd)
+	return cmd
+}
+
+// setUsageErrors installs onUsageError on cmd and every nested subcommand.
+func setUsageErrors(cmd *cli.Command) {
 	cmd.OnUsageError = onUsageError
 	for _, sub := range cmd.Commands {
-		sub.OnUsageError = onUsageError
+		setUsageErrors(sub)
 	}
-	return cmd
 }
 
 // onUsageError returns usage errors instead of printing them with the full
@@ -60,9 +69,36 @@ func onUsageError(_ context.Context, cmd *cli.Command, err error, _ bool) error 
 	return fmt.Errorf("%w (see %s --help)", err, cmd.FullName())
 }
 
+// rootAction shows help for `cdbm`, `cdbm help` and `cdbm help <command>`,
+// and otherwise treats the argument as a bookmark to change into.
+func (c *CLI) rootAction(ctx context.Context, cmd *cli.Command) error {
+	a := cmd.Args().Slice()
+	switch {
+	case len(a) == 0 || (len(a) == 1 && a[0] == "help"):
+		return cli.ShowRootCommandHelp(cmd)
+	case len(a) == 2 && a[0] == "help":
+		if sub := cmd.Command(a[1]); sub != nil && !sub.Hidden {
+			return cli.ShowCommandHelp(ctx, cmd, a[1])
+		}
+		return fmt.Errorf("unknown command %q (see %s --help)", a[1], cmd.FullName())
+	case len(a) > 1:
+		return fmt.Errorf("unexpected argument %q (see %s --help)", a[1], cmd.FullName())
+	}
+	return c.RunCdCommand(ctx, cmd)
+}
+
+// noArgs rejects positional arguments for commands that take none.
+func noArgs(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+	if cmd.NArg() > 0 {
+		return ctx, fmt.Errorf("unexpected argument %q (see %s --help)", cmd.Args().First(), cmd.FullName())
+	}
+	return ctx, nil
+}
+
 func (c *CLI) setupLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) {
+	c.errOut = cmd.Root().ErrWriter
 	if cmd.Bool("debug") {
-		statePath, err := config.GetStatePath()
+		statePath, err := config.StateDir()
 		if err != nil {
 			return ctx, fmt.Errorf("failed to initialize debug logging: %w", err)
 		}
@@ -88,7 +124,7 @@ func (c *CLI) closeLogger(ctx context.Context, cmd *cli.Command) error {
 func (c *CLI) logDebug(action string, details map[string]any) {
 	if c.logger != nil {
 		if err := c.logger.Log(action, details); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: failed to write debug log entry: %v\n", err)
+			_, _ = fmt.Fprintf(c.errOut, "warning: failed to write debug log entry: %v\n", err)
 		}
 	}
 }

@@ -1,11 +1,9 @@
 # cdbm
 
 `cdbm` manages directory bookmarks. Save a directory under a name, then jump to
-it from anywhere using your shell.
-
-- JSON-backed store, XDG-aware paths
-- Shell integration for Bash, Zsh, and Fish
-- Symlink-safe, name-validated, path-normalized
+it from anywhere using your shell. Bookmarks live in a JSON store under XDG
+paths, the shell integration covers Bash, Zsh and Fish, and names are validated
+and paths normalized without following symlinks.
 
 ## Install
 
@@ -31,8 +29,8 @@ eval "$(cdbm init zsh)"
 cdbm init fish | source
 ```
 
-The wrapper defines a `cdbm` function. Subcommands (`cdbm add`, `cdbm list`, …)
-pass through to the binary. Anything else (`cdbm <name>`) is resolved to a
+The wrapper defines a `cdbm` function. Subcommands (`cdbm add`, `cdbm list`,
+…) pass through to the binary. Anything else (`cdbm <name>`) is resolved to a
 bookmark and the function `cd`s you there.
 
 Shell completion is also enabled.
@@ -45,10 +43,10 @@ cdbm [options] <command> [command options]
 ```
 
 ```sh
-cdbm add                       # bookmark the current directory (name = sanitized basename)
-cdbm add --name projects       # bookmark the current directory under a custom name
+cdbm add                       # bookmark the current directory by its name
+cdbm add --name projects       # bookmark it under a custom name
 cdbm add --name docs --directory ~/Documents/docs
-cdbm list                      # show all bookmarks (colorized)
+cdbm list                      # show all bookmarks
 cdbm projects                  # jump to the "projects" bookmark
 cdbm edit projects --name my-projects
 cdbm remove projects           # or: cdbm rm projects
@@ -70,7 +68,7 @@ Bookmark a directory.
 
 | Flag                | Alias | Description                                           |
 | ------------------- | ----- | ----------------------------------------------------- |
-| `--name <name>`     | `-n`  | bookmark name (default: sanitized directory basename) |
+| `--name <name>`     |       | bookmark name (default: sanitized directory basename) |
 | `--directory <dir>` | `-d`  | directory to bookmark (default: current directory)    |
 
 If `--name` is omitted, the directory's basename is used with characters outside
@@ -98,7 +96,7 @@ required.
 
 | Flag                | Alias | Description       |
 | ------------------- | ----- | ----------------- |
-| `--name <name>`     | `-n`  | new bookmark name |
+| `--name <name>`     |       | new bookmark name |
 | `--directory <dir>` | `-d`  | new directory     |
 
 ```sh
@@ -130,7 +128,7 @@ checks run; use the flags to scope the run.
 ```sh
 cdbm clean                       # remove invalid names + missing directories
 cdbm clean --dry-run             # preview only
-cdbm clean --missing-dirs        # remove only bookmarks pointing at missing dirs
+cdbm clean --missing-dirs        # only bookmarks pointing at missing dirs
 cdbm clean --invalid-names --dry-run
 ```
 
@@ -214,18 +212,18 @@ any relevant details (name, directory, old/new values, dry-run flag, etc.).
 ## Development
 
 ```sh
-go test ./...
-go vet ./...
-go build .
+just check    # golangci-lint (with gofmt and go vet), go test -race
+just build    # bin/cdbm, stamped with git describe
 ```
 
 `cdbm --version` reports the version Go records at install time. To stamp a
 version into a local build, use `go build -ldflags "-X main.version=v1.0.0" .`.
 
-The root `main.go` loads the config and store and hands them to the command.
-`internal/cli` defines the command and subcommands using `urfave/cli/v3`,
-`internal/config` resolves XDG paths and `config.json`, `internal/store`
-persists bookmarks, and `internal/logger` writes debug logs.
+The root `main.go` cancels on `SIGINT`/`SIGTERM`, loads the config and store,
+and hands them to the command. `internal/cli` defines the command and
+subcommands using `urfave/cli/v3`, `internal/config` resolves XDG paths and
+`config.json`, `internal/store` persists bookmarks, and `internal/logger` writes
+debug logs.
 
 ## License
 

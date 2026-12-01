@@ -2,7 +2,9 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -71,7 +73,7 @@ func validateDirectory(directory string) (string, error) {
 
 	fileInfo, err := os.Lstat(absPath)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return "", fmt.Errorf("directory '%s' does not exist", directory)
 		}
 		return "", fmt.Errorf("failed to access directory: %w", err)

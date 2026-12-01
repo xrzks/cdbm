@@ -2,6 +2,8 @@ package logger
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,12 +27,12 @@ func TestFileLogger_New(t *testing.T) {
 	}
 
 	// Verify log file was created
-	if _, err := os.Stat(logPath); os.IsNotExist(err) {
+	if _, err := os.Stat(logPath); errors.Is(err, fs.ErrNotExist) {
 		t.Error("Log file was not created")
 	}
 
 	// Clean up
-	logger.Close()
+	_ = logger.Close()
 }
 
 func TestFileLogger_Log(t *testing.T) {
@@ -43,7 +45,7 @@ func TestFileLogger_Log(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create file logger: %v", err)
 	}
-	defer logger.Close()
+	defer func() { _ = logger.Close() }()
 
 	// Test: Log a simple message
 	err = logger.Log("test-action", map[string]any{
@@ -127,7 +129,7 @@ func TestFileLogger_Close(t *testing.T) {
 	}
 
 	// Verify log file still exists but is closed
-	if _, err := os.Stat(logPath); os.IsNotExist(err) {
+	if _, err := os.Stat(logPath); errors.Is(err, fs.ErrNotExist) {
 		t.Error("Log file was removed when closed")
 	}
 
@@ -148,7 +150,7 @@ func TestFileLogger_ErrorHandling(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create file logger: %v", err)
 	}
-	defer logger.Close()
+	defer func() { _ = logger.Close() }()
 
 	// Test: Log with invalid JSON (should fail due to details marshaling)
 	// This test is a bit tricky as the details should be valid JSON

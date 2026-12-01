@@ -1,0 +1,32 @@
+version: "2"
+
+linters:
+  enable:
+    - errorlint
+    - forbidigo
+    - misspell
+    - nolintlint
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - usetesting
+  settings:
+    forbidigo:
+      forbid:
+        - pattern: ^os\.(Stdin|Stdout|Stderr)$
+          msg: only main touches the process's stdio; use cmd.Root().Reader/Writer/ErrWriter or a writer passed in
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: write to cmd.Root().Writer or a writer passed in
+        - pattern: ^os\.Exit$
+          msg: return an error; only main exits
+        - pattern: ^cli\.\w+AndExit$
+          msg: return an error; only main exits
+  exclusions:
+    rules:
+      - path: ^main\.go$
+        linters:
+          - forbidigo
+
+formatters:
+  enable:
+    - gofmt

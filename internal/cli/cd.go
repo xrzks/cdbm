@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,11 +14,6 @@ import (
 
 func (c *CLI) RunCdCommand(ctx context.Context, cmd *cli.Command) error {
 	firstArg := cmd.Args().Get(0)
-	if firstArg == "" {
-		cli.ShowRootCommandHelpAndExit(cmd, 1)
-		return nil
-	}
-
 	if err := c.store.ValidateBookmarkName(firstArg); err != nil {
 		return err
 	}
@@ -30,7 +27,7 @@ func (c *CLI) RunCdCommand(ctx context.Context, cmd *cli.Command) error {
 
 	fileInfo, err := os.Lstat(cleanedPath)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("bookmark directory no longer exists at: %s", cleanedPath)
 		}
 		return fmt.Errorf("failed to access directory: %w", err)
@@ -43,8 +40,8 @@ func (c *CLI) RunCdCommand(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("path is not a directory: %s", cleanedPath)
 	}
 
-	fmt.Printf("cd %s\n", shellQuote(cleanedPath))
-	return nil
+	_, err = fmt.Fprintf(cmd.Root().Writer, "cd %s\n", shellQuote(cleanedPath))
+	return err
 }
 
 func shellQuote(s string) string {

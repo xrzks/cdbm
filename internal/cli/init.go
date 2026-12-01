@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"io"
 
 	"github.com/urfave/cli/v3"
 )
@@ -14,7 +15,7 @@ var shellIntegration string
 //go:embed shell_integration.fish
 var shellIntegrationFish string
 
-func (c *CLI) NewInitCommand() *cli.Command {
+func (c *CLI) newInitCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "init",
 		Usage:     "print shell integration code",
@@ -24,24 +25,24 @@ func (c *CLI) NewInitCommand() *cli.Command {
 }
 
 func runInitCommand(ctx context.Context, cmd *cli.Command) error {
-	shell := cmd.Args().Get(0)
-	err := installShellIntegration(shell)
-	if err != nil {
-		return err
+	if cmd.NArg() > 1 {
+		return fmt.Errorf("unexpected argument %q (see %s --help)", cmd.Args().Get(1), cmd.FullName())
 	}
-	return nil
+	shell := cmd.Args().Get(0)
+	return installShellIntegration(cmd.Root().Writer, shell)
 }
 
-func installShellIntegration(shell string) error {
+func installShellIntegration(w io.Writer, shell string) error {
 	switch shell {
 	case "zsh", "bash":
-		fmt.Println(shellIntegration)
+		_, err := fmt.Fprintln(w, shellIntegration)
+		return err
 	case "fish":
-		fmt.Println(shellIntegrationFish)
+		_, err := fmt.Fprintln(w, shellIntegrationFish)
+		return err
 	case "":
 		return fmt.Errorf("no shell specified (see cdbm init --help)")
 	default:
-		return fmt.Errorf("unsupported shell %q: use bash, zsh, or fish", shell)
+		return fmt.Errorf("unsupported shell %q: use bash, zsh, or fish (see cdbm init --help)", shell)
 	}
-	return nil
 }

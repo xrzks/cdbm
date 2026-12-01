@@ -2,13 +2,15 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/urfave/cli/v3"
 )
 
-func (c *CLI) NewCleanCommand() *cli.Command {
+func (c *CLI) newCleanCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "clean",
 		Usage: "remove bookmarks with missing directories or invalid names",
@@ -27,11 +29,13 @@ func (c *CLI) NewCleanCommand() *cli.Command {
 				Usage: "only remove bookmarks whose directories no longer exist",
 			},
 		},
+		Before: noArgs,
 		Action: c.RunCleanCommand,
 	}
 }
 
 func (c *CLI) RunCleanCommand(ctx context.Context, cmd *cli.Command) error {
+	w := cmd.Root().Writer
 	cleanInvalidNames := cmd.Bool("invalid-names")
 	cleanMissingDirs := cmd.Bool("missing-dirs")
 
@@ -43,8 +47,8 @@ func (c *CLI) RunCleanCommand(ctx context.Context, cmd *cli.Command) error {
 	bookmarks := c.store.GetAll()
 
 	if len(bookmarks) == 0 {
-		fmt.Println("No bookmarks to clean")
-		return nil
+		_, err := fmt.Fprintln(w, "No bookmarks to clean")
+		return err
 	}
 
 	var removed []string
@@ -62,7 +66,7 @@ func (c *CLI) RunCleanCommand(ctx context.Context, cmd *cli.Command) error {
 
 		if removeReason == "" && cleanMissingDirs {
 			if _, err := os.Lstat(bm.Directory); err != nil {
-				if os.IsNotExist(err) {
+				if errors.Is(err, fs.ErrNotExist) {
 					removeReason = "directory does not exist"
 				} else {
 					skipped = append(skipped, struct {
@@ -97,15 +101,22 @@ func (c *CLI) RunCleanCommand(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 
+	for _, s := range skipped {
+		_, _ = fmt.Fprintf(cmd.Root().ErrWriter, "warning: skipped bookmark '%s': %v\n", s.name, s.err)
+	}
+
 	if len(removed) == 0 {
-		fmt.Println("All bookmarks point to valid directories")
-		return nil
+		_, err := fmt.Fprintln(w, "All bookmarks point to valid directories")
+		return err
 	}
 
-	fmt.Printf("Removed %d bookmark(s):\n", len(removed))
+	if _, err := fmt.Fprintf(w, "Removed %d bookmark(s):\n", len(removed)); err != nil {
+		return err
+	}
 	for _, name := range removed {
-		fmt.Printf("  - %s\n", name)
+		if _, err := fmt.Fprintf(w, "  - %s\n", name); err != nil {
+			return err
+		}
 	}
-
 	return nil
 }

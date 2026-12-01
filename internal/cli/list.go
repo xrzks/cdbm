@@ -7,18 +7,20 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-func (c *CLI) NewListCommand() *cli.Command {
+func (c *CLI) newListCommand() *cli.Command {
 	return &cli.Command{
 		Name:   "list",
 		Usage:  "list bookmarks",
+		Before: noArgs,
 		Action: c.RunListCommand,
 	}
 }
 
 func (c *CLI) RunListCommand(ctx context.Context, cmd *cli.Command) error {
-	bookmarks := c.store.GetAll()
-	for _, bookmark := range bookmarks {
-		lipgloss.Println(bookmark.Pretty())
+	for _, bookmark := range c.store.GetAll() {
+		if _, err := lipgloss.Fprintln(cmd.Root().Writer, bookmark.Pretty()); err != nil {
+			return err
+		}
 	}
 	return nil
 }

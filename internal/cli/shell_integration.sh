@@ -1,6 +1,6 @@
 cdbm() {
   case "$1" in
-  add | list | remove | edit | help | init | "" | -*)
+  add | list | remove | rm | edit | clean | help | init | "" | -*)
     command cdbm "$@"
     ;;
   *)
