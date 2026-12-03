@@ -17,10 +17,11 @@ var shellIntegrationFish string
 
 func (c *CLI) newInitCommand() *cli.Command {
 	return &cli.Command{
-		Name:      "init",
-		Usage:     "print shell integration code",
-		ArgsUsage: "<bash|zsh|fish>",
-		Action:    runInitCommand,
+		Name:          "init",
+		Usage:         "print shell integration code",
+		ArgsUsage:     "<bash|zsh|fish>",
+		ShellComplete: completeShell,
+		Action:        runInitCommand,
 	}
 }
 

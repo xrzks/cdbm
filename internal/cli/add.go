@@ -25,8 +25,7 @@ func (c *CLI) newAddCommand() *cli.Command {
 				Usage:   "directory to bookmark (default: current directory)",
 			},
 		},
-		Before: noArgs,
-		Action: c.RunAddCommand,
+		Action: noArgs(c.RunAddCommand),
 	}
 }
 

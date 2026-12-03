@@ -9,11 +9,12 @@ import (
 
 func (c *CLI) newRemoveCommand() *cli.Command {
 	return &cli.Command{
-		Name:      "remove",
-		Usage:     "remove a bookmark",
-		Aliases:   []string{"rm"},
-		ArgsUsage: "<name>",
-		Action:    c.RunRemoveCommand,
+		Name:          "remove",
+		Usage:         "remove a bookmark",
+		Aliases:       []string{"rm"},
+		ArgsUsage:     "<name>",
+		ShellComplete: c.completeBookmark,
+		Action:        c.RunRemoveCommand,
 	}
 }
 

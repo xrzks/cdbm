@@ -7,7 +7,7 @@ function cdbm
     set arg $argv[1]
 
     switch $arg
-        case "add" "list" "remove" "rm" "edit" "clean" "help" "init" "" "-*"
+        case "add" "list" "remove" "rm" "edit" "clean" "help" "init" "completion" "" "-*"
             command cdbm $argv
         case '*'
             set output (command cdbm $argv)

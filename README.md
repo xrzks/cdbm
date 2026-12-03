@@ -18,6 +18,15 @@ eval "$(cdbm init zsh)"     # zsh
 cdbm init fish | source     # fish
 ```
 
+For tab completion of subcommands, flags and bookmark names, install the
+completion script:
+
+```sh
+cdbm completion fish > ~/.config/fish/completions/cdbm.fish   # fish
+source <(cdbm completion bash)                                # bash, in ~/.bashrc
+source <(cdbm completion zsh)                                 # zsh, in ~/.zshrc, after compinit
+```
+
 ## Usage
 
 ```text
@@ -25,8 +34,7 @@ cdbm [global options] <name>
 cdbm [global options] <command> [command options]
 ```
 
-`cdbm <name>` jumps to a bookmark; anything else is a subcommand. The shell
-wrapper also enables completion.
+`cdbm <name>` jumps to a bookmark; anything else is a subcommand.
 
 ## Options
 
@@ -93,6 +101,10 @@ Removes bookmarks with missing directories or invalid names.
 ### `init`
 
 Prints the shell integration for `bash`, `zsh` or `fish`.
+
+### `completion`
+
+Prints the completion script for `bash`, `zsh` or `fish` (see Install).
 
 ## Configuration
 

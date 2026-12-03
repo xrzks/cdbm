@@ -24,11 +24,13 @@ type CLI struct {
 func New(version string, s *store.Store) *cli.Command {
 	c := &CLI{store: s}
 	cmd := &cli.Command{
-		Name:                  "cdbm",
-		Usage:                 "manage directory bookmarks",
-		Version:               version,
-		UsageText:             "cdbm [global options] <name>\ncdbm [global options] <command> [command options]",
-		EnableShellCompletion: true,
+		Name:                            "cdbm",
+		Usage:                           "manage directory bookmarks",
+		Version:                         version,
+		UsageText:                       "cdbm [global options] <name>\ncdbm [global options] <command> [command options]",
+		EnableShellCompletion:           true,
+		ConfigureShellCompletionCommand: configureCompletionCommand,
+		ShellComplete:                   c.completeRoot,
 		// urfave's own help command exits the process (status 3) for an unknown
 		// topic, so rootAction handles `help` instead.
 		HideHelpCommand: true,
@@ -87,12 +89,16 @@ func (c *CLI) rootAction(ctx context.Context, cmd *cli.Command) error {
 	return c.RunCdCommand(ctx, cmd)
 }
 
-// noArgs rejects positional arguments for commands that take none.
-func noArgs(ctx context.Context, cmd *cli.Command) (context.Context, error) {
-	if cmd.NArg() > 0 {
-		return ctx, fmt.Errorf("unexpected argument %q (see %s --help)", cmd.Args().First(), cmd.FullName())
+// noArgs wraps the action of a command that takes no positional arguments and
+// rejects any. It is not a Before hook because those also run during shell
+// completion, where the word being completed arrives as an argument.
+func noArgs(action cli.ActionFunc) cli.ActionFunc {
+	return func(ctx context.Context, cmd *cli.Command) error {
+		if cmd.NArg() > 0 {
+			return fmt.Errorf("unexpected argument %q (see %s --help)", cmd.Args().First(), cmd.FullName())
+		}
+		return action(ctx, cmd)
 	}
-	return ctx, nil
 }
 
 func (c *CLI) setupLogger(ctx context.Context, cmd *cli.Command) (context.Context, error) {

@@ -1,6 +1,13 @@
 cdbm() {
+  # completion scripts call the function; pass their requests straight through
+  case " $* " in
+  *" --generate-shell-completion "*)
+    command cdbm "$@"
+    return
+    ;;
+  esac
   case "$1" in
-  add | list | remove | rm | edit | clean | help | init | "" | -*)
+  add | list | remove | rm | edit | clean | help | init | completion | "" | -*)
     command cdbm "$@"
     ;;
   *)

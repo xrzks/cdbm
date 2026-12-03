@@ -9,9 +9,10 @@ import (
 
 func (c *CLI) newEditCommand() *cli.Command {
 	return &cli.Command{
-		Name:      "edit",
-		Usage:     "rename or move a bookmark",
-		ArgsUsage: "<name>",
+		Name:          "edit",
+		Usage:         "rename or move a bookmark",
+		ArgsUsage:     "<name>",
+		ShellComplete: c.completeBookmark,
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:  "name",

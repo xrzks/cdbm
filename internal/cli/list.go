@@ -11,8 +11,7 @@ func (c *CLI) newListCommand() *cli.Command {
 	return &cli.Command{
 		Name:   "list",
 		Usage:  "list bookmarks",
-		Before: noArgs,
-		Action: c.RunListCommand,
+		Action: noArgs(c.RunListCommand),
 	}
 }
 

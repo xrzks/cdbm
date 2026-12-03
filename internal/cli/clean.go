@@ -29,8 +29,7 @@ func (c *CLI) newCleanCommand() *cli.Command {
 				Usage: "only remove bookmarks whose directories no longer exist",
 			},
 		},
-		Before: noArgs,
-		Action: c.RunCleanCommand,
+		Action: noArgs(c.RunCleanCommand),
 	}
 }
 
