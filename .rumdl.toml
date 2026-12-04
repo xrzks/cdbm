@@ -1,0 +1,50 @@
+# Markdown rules shared by every scaf project. `scaf sync` overwrites this
+# file, so keep project-specific excludes in .markdownlintignore.
+
+[global]
+# Opt-in rules: aligned tables and heading case.
+extend-enable = ["MD060", "MD063"]
+
+[MD003]
+style = "atx"
+
+[MD004]
+style = "dash"
+
+[MD029]
+style = "ordered"
+
+[MD035]
+style = "---"
+
+[MD046]
+style = "fenced"
+
+[MD048]
+style = "backtick"
+
+[MD049]
+style = "underscore"
+
+[MD050]
+style = "asterisk"
+
+[MD055]
+style = "leading-and-trailing"
+
+[MD060]
+style = "aligned"
+
+# The top heading is the tool's name, which stays lowercase.
+[MD063]
+style = "sentence-case"
+min-level = 2
+
+# Skills and agents carry their title in a `name:` frontmatter key.
+[MD041]
+front-matter-title = "name"
+
+# 80 columns with prose reflowed; code can't be wrapped, so it's exempt.
+[MD013]
+reflow = true
+code-blocks = false
