@@ -11,6 +11,7 @@ function cdbm
             command cdbm $argv
         case '*'
             set output (command cdbm $argv)
+            or return
             if string match -q "cd *" $output
                 eval $output
             else
