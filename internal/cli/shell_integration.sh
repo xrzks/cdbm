@@ -11,7 +11,7 @@ cdbm() {
     command cdbm "$@"
     ;;
   *)
-    output="$(command cdbm "$1")"
+    output="$(command cdbm "$1")" || return
     if [[ "$output" =~ ^cd\ .+$ ]]; then
       eval "$output"
     else
