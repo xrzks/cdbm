@@ -48,3 +48,8 @@ front-matter-title = "name"
 [MD013]
 reflow = true
 code-blocks = false
+
+# Trim trailing spaces in code blocks too; strict also drops two-space breaks
+# that render no line break.
+[MD009]
+strict = true
