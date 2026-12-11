@@ -47,6 +47,8 @@ front-matter-title = "name"
 # 80 columns with prose reflowed; code can't be wrapped, so it's exempt.
 [MD013]
 reflow = true
+# Normalize also joins short lines, filling each line up to 80 columns.
+reflow-mode = "normalize"
 code-blocks = false
 
 # Trim trailing spaces in code blocks too; strict also drops two-space breaks
