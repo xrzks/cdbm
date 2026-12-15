@@ -1,7 +1,6 @@
 package store
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -200,20 +199,15 @@ func (s *Store) loadBookmarks() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	data, err := s.loadFile()
+	dirs, err := s.loadFile()
 	if err != nil {
 		return err
 	}
-
-	err = json.Unmarshal(data, &s.bookmarks)
-	if err != nil {
-		return fmt.Errorf("failed to parse bookmarks. The store file may be corrupted: %w", err)
-	}
-
-	for name, bm := range s.bookmarks {
-		if bm == nil {
-			return fmt.Errorf("bookmark data for '%s' is corrupted in store file", name)
+	for name, dir := range dirs {
+		if dir == "" {
+			return fmt.Errorf("bookmark '%s' has no directory in store file", name)
 		}
+		s.bookmarks[name] = &Bookmark{Name: name, Directory: dir}
 	}
 	return nil
 }

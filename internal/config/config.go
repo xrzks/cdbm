@@ -16,7 +16,7 @@ import (
 const (
 	appName           = "cdbm"
 	defaultConfigFile = "config.toml"
-	defaultStoreFile  = "store.json"
+	defaultStoreFile  = "store.toml"
 )
 
 // Config is cdbm's configuration, read from config.toml in Dir.
@@ -24,7 +24,7 @@ type Config struct {
 	StorePath string `toml:"store-path"`
 }
 
-// Load reads config.toml from Dir, defaulting the store to store.json beside it.
+// Load reads config.toml from Dir, defaulting the store to store.toml beside it.
 func Load() (*Config, error) {
 	configPath, err := Dir()
 	if err != nil {

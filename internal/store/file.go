@@ -1,23 +1,31 @@
 package store
 
 import (
-	"encoding/json"
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/BurntSushi/toml"
 )
 
-func (s *Store) loadFile() ([]byte, error) {
+// The store file is TOML with one key per bookmark: name = "directory".
+
+func (s *Store) loadFile() (map[string]string, error) {
+	dirs := map[string]string{}
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return []byte("{}"), nil
+			return dirs, nil
 		}
 		return nil, fmt.Errorf("failed to read bookmarks store file: %w", err)
 	}
-	return data, nil
+	if err := toml.Unmarshal(data, &dirs); err != nil {
+		return nil, fmt.Errorf("failed to parse bookmarks. The store file may be corrupted: %w", err)
+	}
+	return dirs, nil
 }
 
 func (s *Store) writeFile() error {
@@ -26,12 +34,15 @@ func (s *Store) writeFile() error {
 		return fmt.Errorf("failed to create bookmarks store directory: %w", err)
 	}
 
-	bytes, err := json.Marshal(s.bookmarks)
-	if err != nil {
-		return fmt.Errorf("failed to marshal bookmarks: %w", err)
+	dirs := make(map[string]string, len(s.bookmarks))
+	for name, bm := range s.bookmarks {
+		dirs[name] = bm.Directory
 	}
-	err = os.WriteFile(s.path, bytes, 0o600)
-	if err != nil {
+	var buf bytes.Buffer
+	if err := toml.NewEncoder(&buf).Encode(dirs); err != nil {
+		return fmt.Errorf("failed to encode bookmarks: %w", err)
+	}
+	if err := os.WriteFile(s.path, buf.Bytes(), 0o600); err != nil {
 		return fmt.Errorf("failed to write bookmarks to store file: %w", err)
 	}
 	return nil

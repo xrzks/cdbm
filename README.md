@@ -110,7 +110,7 @@ Prints the completion script for `bash`, `zsh` or `fish` (see Install).
 
 | File       | Path                             |
 | ---------- | -------------------------------- |
-| Store      | `~/.config/cdbm/store.json`      |
+| Store      | `~/.config/cdbm/store.toml`      |
 | Config     | `~/.config/cdbm/config.toml`     |
 | Debug logs | `~/.local/state/cdbm/logs.jsonl` |
 
@@ -118,7 +118,7 @@ Prints the completion script for `bash`, `zsh` or `fish` (see Install).
 config file has one key, `store-path` (`~` and `$ENV` are expanded):
 
 ```toml
-store-path = "/custom/path/to/store.json"
+store-path = "/custom/path/to/store.toml"
 ```
 
 ## Development

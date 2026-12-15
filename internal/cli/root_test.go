@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BurntSushi/toml"
 	"github.com/urfave/cli/v3"
 
 	"github.com/xrzks/cdbm/internal/logger"
@@ -21,7 +21,7 @@ import (
 // newTestStore returns an empty store in a temporary directory.
 func newTestStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.NewStore(filepath.Join(t.TempDir(), "store.json"))
+	s, err := store.NewStore(filepath.Join(t.TempDir(), "store.toml"))
 	if err != nil {
 		t.Fatalf("failed to create store: %v", err)
 	}
@@ -32,16 +32,15 @@ func newTestStore(t *testing.T) *store.Store {
 // without the validation Add applies, so tests can seed invalid entries.
 func seedStore(t *testing.T, bookmarks map[string]string) *store.Store {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "store.json")
-	entries := make(map[string]*store.Bookmark, len(bookmarks))
-	for name, dir := range bookmarks {
-		entries[name] = &store.Bookmark{Name: name, Directory: dir}
-	}
-	data, err := json.Marshal(entries)
+	path := filepath.Join(t.TempDir(), "store.toml")
+	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := toml.NewEncoder(f).Encode(bookmarks); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
 	s, err := store.NewStore(path)

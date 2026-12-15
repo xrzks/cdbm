@@ -16,7 +16,7 @@ func TestLoad(t *testing.T) {
 	}{
 		{
 			name: "default",
-			want: func(_, c string) string { return filepath.Join(c, "cdbm", "store.json") },
+			want: func(_, c string) string { return filepath.Join(c, "cdbm", "store.toml") },
 		},
 		{
 			name:   "custom path",
@@ -25,14 +25,14 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:   "env var",
-			config: `store-path = "$CUSTOM_DIR/store.json"`,
+			config: `store-path = "$CUSTOM_DIR/store.toml"`,
 			env:    map[string]string{"CUSTOM_DIR": "/custom"},
-			want:   func(_, _ string) string { return "/custom/store.json" },
+			want:   func(_, _ string) string { return "/custom/store.toml" },
 		},
 		{
 			name:   "tilde",
-			config: `store-path = "~/custom/store.json"`,
-			want:   func(h, _ string) string { return filepath.Join(h, "custom", "store.json") },
+			config: `store-path = "~/custom/store.toml"`,
+			want:   func(h, _ string) string { return filepath.Join(h, "custom", "store.toml") },
 		},
 		{name: "invalid toml", config: `invalid toml`, wantErr: true},
 		{name: "empty store path", config: `store-path = ""`, wantErr: true},

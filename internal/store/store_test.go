@@ -11,7 +11,7 @@ import (
 // for each name, all pointing at dir.
 func newTestStore(t *testing.T, dir string, names ...string) *Store {
 	t.Helper()
-	s, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
+	s, err := NewStore(filepath.Join(t.TempDir(), "store.toml"))
 	if err != nil {
 		t.Fatalf("NewStore() error = %v", err)
 	}
@@ -40,9 +40,9 @@ func TestNewStore(t *testing.T) {
 		existing string
 		want     []string
 	}{
-		{name: "new file", path: func(d string) string { return filepath.Join(d, "store.json") }},
-		{name: "nested directories", path: func(d string) string { return filepath.Join(d, "nested", "dir", "store.json") }},
-		{name: "existing file", path: func(d string) string { return filepath.Join(d, "store.json") }, existing: `{"test":{"name":"test","directory":"/tmp"}}`, want: []string{"test"}},
+		{name: "new file", path: func(d string) string { return filepath.Join(d, "store.toml") }},
+		{name: "nested directories", path: func(d string) string { return filepath.Join(d, "nested", "dir", "store.toml") }},
+		{name: "existing file", path: func(d string) string { return filepath.Join(d, "store.toml") }, existing: `test = "/tmp"`, want: []string{"test"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -211,12 +211,12 @@ func TestEdit(t *testing.T) {
 }
 
 func TestLoadFileNotExist(t *testing.T) {
-	s := &Store{path: filepath.Join(t.TempDir(), "store.json"), bookmarks: make(map[string]*Bookmark)}
-	data, err := s.loadFile()
+	s := &Store{path: filepath.Join(t.TempDir(), "store.toml"), bookmarks: make(map[string]*Bookmark)}
+	dirs, err := s.loadFile()
 	if err != nil {
 		t.Fatalf("loadFile() error = %v", err)
 	}
-	if string(data) != "{}" {
-		t.Errorf("loadFile() returned %q, want {}", data)
+	if len(dirs) != 0 {
+		t.Errorf("loadFile() returned %v, want no bookmarks", dirs)
 	}
 }
