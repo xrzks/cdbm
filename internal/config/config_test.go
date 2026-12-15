@@ -9,7 +9,7 @@ import (
 func TestLoad(t *testing.T) {
 	tests := []struct {
 		name    string
-		config  string // config.json contents; empty means no file
+		config  string // config.toml contents; empty means no file
 		env     map[string]string
 		want    func(home, configHome string) string
 		wantErr bool
@@ -20,22 +20,22 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:   "custom path",
-			config: `{"store_path": "/custom/store/path.json"}`,
+			config: `store-path = "/custom/store/path.json"`,
 			want:   func(_, _ string) string { return "/custom/store/path.json" },
 		},
 		{
 			name:   "env var",
-			config: `{"store_path": "$CUSTOM_DIR/store.json"}`,
+			config: `store-path = "$CUSTOM_DIR/store.json"`,
 			env:    map[string]string{"CUSTOM_DIR": "/custom"},
 			want:   func(_, _ string) string { return "/custom/store.json" },
 		},
 		{
 			name:   "tilde",
-			config: `{"store_path": "~/custom/store.json"}`,
+			config: `store-path = "~/custom/store.json"`,
 			want:   func(h, _ string) string { return filepath.Join(h, "custom", "store.json") },
 		},
-		{name: "invalid json", config: `invalid json`, wantErr: true},
-		{name: "empty store path", config: `{"store_path": ""}`, wantErr: true},
+		{name: "invalid toml", config: `invalid toml`, wantErr: true},
+		{name: "empty store path", config: `store-path = ""`, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -50,7 +50,7 @@ func TestLoad(t *testing.T) {
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(tt.config), 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(tt.config), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}

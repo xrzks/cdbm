@@ -3,27 +3,28 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/BurntSushi/toml"
 )
 
 const (
 	appName           = "cdbm"
-	defaultConfigFile = "config.json"
+	defaultConfigFile = "config.toml"
 	defaultStoreFile  = "store.json"
 )
 
-// Config is cdbm's configuration, read from config.json in Dir.
+// Config is cdbm's configuration, read from config.toml in Dir.
 type Config struct {
-	StorePath string `json:"store_path"`
+	StorePath string `toml:"store-path"`
 }
 
-// Load reads config.json from Dir, defaulting the store to store.json beside it.
+// Load reads config.toml from Dir, defaulting the store to store.json beside it.
 func Load() (*Config, error) {
 	configPath, err := Dir()
 	if err != nil {
@@ -42,14 +43,14 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("failed to read configuration file: %w", err)
 	}
 
-	if err := json.Unmarshal(data, cfg); err != nil {
-		return nil, fmt.Errorf("failed to parse configuration JSON: %w", err)
+	if err := toml.Unmarshal(data, cfg); err != nil {
+		return nil, fmt.Errorf("failed to parse configuration TOML: %w", err)
 	}
 
 	// Clean turns an empty path into ".", so check before cleaning.
 	expanded := ExpandPath(cfg.StorePath)
 	if expanded == "" {
-		return nil, fmt.Errorf("config field 'store_path' is empty: set a store path in %s", filepath.Join(configPath, defaultConfigFile))
+		return nil, fmt.Errorf("config field 'store-path' is empty: set a store path in %s", filepath.Join(configPath, defaultConfigFile))
 	}
 	cfg.StorePath = filepath.Clean(expanded)
 

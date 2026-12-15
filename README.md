@@ -111,16 +111,14 @@ Prints the completion script for `bash`, `zsh` or `fish` (see Install).
 | File       | Path                             |
 | ---------- | -------------------------------- |
 | Store      | `~/.config/cdbm/store.json`      |
-| Config     | `~/.config/cdbm/config.json`     |
+| Config     | `~/.config/cdbm/config.toml`     |
 | Debug logs | `~/.local/state/cdbm/logs.jsonl` |
 
 `XDG_CONFIG_HOME` and `XDG_STATE_HOME` override the directories. The optional
-config file has one key, `store_path` (`~` and `$ENV` are expanded):
+config file has one key, `store-path` (`~` and `$ENV` are expanded):
 
-```json
-{
-  "store_path": "/custom/path/to/store.json"
-}
+```toml
+store-path = "/custom/path/to/store.json"
 ```
 
 ## Development
