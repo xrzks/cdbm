@@ -44,7 +44,7 @@ func (c *CLI) RunEditCommand(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if newName != "" {
-		if err := c.store.ValidateBookmarkName(newName); err != nil {
+		if err := c.validateNewName(cmd, newName); err != nil {
 			return err
 		}
 	}

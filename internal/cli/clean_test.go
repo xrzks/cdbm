@@ -17,8 +17,8 @@ func TestClean(t *testing.T) {
 		{name: "both", wantLeft: []string{"valid"}, wantOutput: "Removed 3 bookmark(s)"},
 		{name: "invalid names only", args: []string{"--invalid-names"}, wantLeft: []string{"missing", "valid"}, wantOutput: "Removed 2 bookmark(s)"},
 		{name: "missing dirs only", args: []string{"--missing-dirs"}, wantLeft: []string{"invalid space", "invalid@symbol", "valid"}, wantOutput: "Removed 1 bookmark(s)"},
-		{name: "dry run", args: []string{"--dry-run"}, wantLeft: []string{"invalid space", "invalid@symbol", "missing", "valid"}, wantOutput: "Removed 3 bookmark(s)"},
-		{name: "dry run alias", args: []string{"-n"}, wantLeft: []string{"invalid space", "invalid@symbol", "missing", "valid"}, wantOutput: "Removed 3 bookmark(s)"},
+		{name: "dry run", args: []string{"--dry-run"}, wantLeft: []string{"invalid space", "invalid@symbol", "missing", "valid"}, wantOutput: "Would remove 3 bookmark(s)"},
+		{name: "dry run alias", args: []string{"-n"}, wantLeft: []string{"invalid space", "invalid@symbol", "missing", "valid"}, wantOutput: "Would remove 3 bookmark(s)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -21,6 +21,7 @@ func TestEdit(t *testing.T) {
 		{name: "move", newDir: true, wantName: "orig", wantDir: "new", wantOut: []string{"'orig' -> directory changed"}},
 		{name: "rename and move", args: []string{"--name", "renamed"}, newDir: true, wantName: "renamed", wantDir: "new", wantOut: []string{"name changed to 'renamed'", "'renamed' -> directory changed"}},
 		{name: "invalid new name", args: []string{"--name", "bad name"}, wantErr: "invalid characters"},
+		{name: "named like a command", args: []string{"--name", "help"}, wantErr: "is a cdbm command"},
 		{name: "duplicate name", args: []string{"--name", "other"}, wantErr: "already exists"},
 		{name: "unknown bookmark", args: []string{"--name", "x"}, wantErr: "does not exist"},
 	}

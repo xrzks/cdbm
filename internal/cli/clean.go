@@ -109,7 +109,11 @@ func (c *CLI) RunCleanCommand(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if _, err := fmt.Fprintf(w, "Removed %d bookmark(s):\n", len(removed)); err != nil {
+	verb := "Removed"
+	if cmd.Bool("dry-run") {
+		verb = "Would remove"
+	}
+	if _, err := fmt.Fprintf(w, "%s %d bookmark(s):\n", verb, len(removed)); err != nil {
 		return err
 	}
 	for _, name := range removed {

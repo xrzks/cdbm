@@ -22,6 +22,10 @@ func TestAdd(t *testing.T) {
 		{name: "invalid name", dirName: "proj", args: func(d string) []string { return []string{"--name", "bad name", "-d", d} }, wantErr: "invalid characters"},
 		{name: "name too long", dirName: "proj", args: func(d string) []string { return []string{"--name", strings.Repeat("a", 101), "-d", d} }, wantErr: "too long"},
 		{name: "unusable directory name", dirName: "!!!", args: func(d string) []string { return []string{"-d", d} }, wantErr: "cannot generate valid name"},
+		{name: "relative directory", dirName: "here", args: func(string) []string { return []string{"-d", "."} }, want: []string{"here"}},
+		{name: "named like a command", dirName: "proj", args: func(string) []string { return []string{"--name", "rm"} }, wantErr: "is a cdbm command"},
+		{name: "directory named like a command", dirName: "list", args: func(string) []string { return nil }, wantErr: "choose one with --name"},
+		{name: "directory named like a flag", dirName: "-x", args: func(string) []string { return nil }, wantErr: "looks like a flag"},
 		{name: "missing directory", dirName: "proj", args: func(d string) []string { return []string{"-d", d + "-gone"} }, wantErr: "does not exist"},
 		{name: "duplicate", dirName: "proj", existing: map[string]string{"proj": ""}, args: func(d string) []string { return []string{"-d", d} }, want: []string{"proj"}, wantErr: "already exists"},
 	}
