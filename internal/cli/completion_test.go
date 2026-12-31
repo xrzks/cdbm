@@ -59,7 +59,14 @@ func TestCompletionScripts(t *testing.T) {
 			}
 		})
 	}
-	if _, _, err := run(t, newTestStore(t), "completion", "pwsh"); err == nil {
-		t.Error("pwsh: want error")
+}
+
+func TestCompletionUnknownShell(t *testing.T) {
+	out, diagnostics, err := run(t, newTestStore(t), "completion", "pwsh")
+	if err == nil || !strings.Contains(err.Error(), "unsupported shell") {
+		t.Fatalf("want an unsupported shell error, got %v", err)
+	}
+	if out != "" || diagnostics != "" {
+		t.Fatalf("returned error should be reported only by main: stdout=%q stderr=%q", out, diagnostics)
 	}
 }

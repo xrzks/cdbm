@@ -23,7 +23,7 @@ func configureCompletionCommand(cmd *cli.Command) {
 	cmd.ArgsUsage = "<bash|zsh|fish>"
 	cmd.Description = "Fish: cdbm completion fish > ~/.config/fish/completions/cdbm.fish\n" +
 		"Bash: add `source <(cdbm completion bash)` to ~/.bashrc\n" +
-		"Zsh:  add `source <(cdbm completion zsh)` to ~/.zshrc"
+		"Zsh:  add `source <(cdbm completion zsh)` to ~/.zshrc, after compinit"
 	cmd.Commands = slices.DeleteFunc(cmd.Commands, func(sub *cli.Command) bool {
 		return sub.Name == "pwsh"
 	})
